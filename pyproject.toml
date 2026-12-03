@@ -1,0 +1,31 @@
+[project]
+name = "swasthya-desk"
+version = "0.1.0"
+description = "Doctor-first digital prescription, care-plan & AI lab-report assistant for Indian clinics."
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.32.0",
+    "sqlalchemy>=2.0.36",
+    "psycopg[binary]>=3.2.3",
+    "pydantic-settings>=2.6.0",
+    "python-multipart>=0.0.18",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3.0",
+    "httpx>=0.27.0",
+    "ty>=1.1.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["backend"]
+testpaths = ["backend/tests"]
+
+[tool.ty.environment]
+root = ["./backend"]
+
+[tool.pyrefly]
+search-path = ["backend"]

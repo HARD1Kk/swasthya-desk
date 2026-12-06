@@ -6,12 +6,13 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.audit import record_audit
-from app.models import Consent
+from app.models import Consent, ConsentEvent, Patient
 
 logger = logging.getLogger(__name__)
 
 
 class ConsentPurpose(StrEnum):
+    CARE_RECORDS = "care_records"
     WHATSAPP_SHARE = "whatsapp_share"
     AI_REPORT_EXPLANATION = "ai_report_explanation"
     CARE_PLAN_LOYALTY = "care_plan_loyalty"
@@ -29,9 +30,18 @@ def set_consent(
     granted: bool,
     recorded_by: str,
     actor_id: str | None = None,
+    clinic_id: str | None = None,
+    consent_version: str = "dpdp-v1",
+    channel: str = "patient_portal",
 ) -> Consent:
-    """Grant or withdraw a per-purpose R3/R7 consent and append an audit log."""
+    """Update current consent state, append immutable ConsentEvent, and log R7 audit."""
     now = datetime.now(timezone.utc)
+    if clinic_id is None:
+        patient = db.get(Patient, patient_id)
+        if patient is None:
+            raise LookupError("Patient not found")
+        clinic_id = patient.clinic_id
+
     consent = db.scalar(
         select(Consent).where(
             Consent.patient_id == patient_id,
@@ -57,7 +67,19 @@ def set_consent(
         else:
             consent.withdrawn_at = now
 
+    event = ConsentEvent(
+        clinic_id=clinic_id,
+        patient_id=patient_id,
+        purpose=purpose.value,
+        granted=granted,
+        consent_version=consent_version,
+        channel=channel,
+        recorded_by=recorded_by,
+        actor_id=actor_id,
+    )
+    db.add(event)
     db.flush()
+
     record_audit(
         db,
         actor_type=recorded_by,
@@ -66,7 +88,7 @@ def set_consent(
         action="consent.granted" if granted else "consent.withdrawn",
         resource_type="consent",
         resource_id=consent.id,
-        details={"purpose": purpose.value},
+        details={"purpose": purpose.value, "consent_version": consent_version, "channel": channel},
     )
     db.commit()
     db.refresh(consent)
@@ -97,5 +119,16 @@ def list_patient_consents(db: Session, *, patient_id: str) -> list[Consent]:
     return list(
         db.scalars(
             select(Consent).where(Consent.patient_id == patient_id).order_by(Consent.purpose.asc())
+        ).all()
+    )
+
+
+def list_consent_history(db: Session, *, patient_id: str) -> list[ConsentEvent]:
+    """Return append-only consent event history for a patient."""
+    return list(
+        db.scalars(
+            select(ConsentEvent)
+            .where(ConsentEvent.patient_id == patient_id)
+            .order_by(ConsentEvent.created_at.asc())
         ).all()
     )

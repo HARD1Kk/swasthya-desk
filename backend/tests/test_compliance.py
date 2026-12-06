@@ -1,11 +1,16 @@
 import pytest
 
 from app.core.security import create_access_token
-from app.models import AuditLog, Consent, Patient
+from app.models import AuditLog, Clinic, Consent, Patient
 
 
 def _create_patient(db_session, *, code="PAT-100", phone="+919811111111") -> Patient:
+    clinic = Clinic(name="Compliance Clinic")
+    db_session.add(clinic)
+    db_session.flush()
+
     patient = Patient(
+        clinic_id=clinic.id,
         patient_code=code,
         full_name="Aarav Gupta",
         age=29,

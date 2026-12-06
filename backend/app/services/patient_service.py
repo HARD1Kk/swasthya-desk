@@ -18,14 +18,17 @@ def _generate_patient_code() -> str:
 def create_patient(
     db: Session,
     *,
+    clinic_id: str,
     doctor_id: str,
     payload: PatientCreateRequest,
 ) -> Patient:
-    """Create a new patient entry (supports shared family phone numbers) and log R7 audit."""
+    """Create a clinic-scoped patient entry (supports shared family phones) and log R7 audit."""
     patient = Patient(
+        clinic_id=clinic_id,
         patient_code=_generate_patient_code(),
         full_name=payload.full_name,
         age=payload.age,
+        date_of_birth=payload.date_of_birth,
         sex=payload.sex,
         phone=payload.phone,
         email=payload.email.lower() if payload.email else None,
@@ -41,17 +44,25 @@ def create_patient(
         action="patient.created",
         resource_type="patient",
         resource_id=patient.id,
-        details={"patient_code": patient.patient_code},
+        details={"clinic_id": clinic_id},
     )
     db.commit()
     db.refresh(patient)
-    logger.info("Created patient_id=%s code=%s by doctor_id=%s", patient.id, patient.patient_code, doctor_id)
+    logger.info(
+        "Created patient_id=%s clinic_id=%s doctor_id=%s",
+        patient.id,
+        clinic_id,
+        doctor_id,
+    )
     return patient
 
 
-def search_patients(db: Session, *, query: str) -> list[Patient]:
-    """Search active patients by phone, full_name, or patient_code."""
-    stmt = select(Patient).where(Patient.is_deleted.is_(False))
+def search_patients(db: Session, *, clinic_id: str, query: str) -> list[Patient]:
+    """Search active patients within a single clinic by phone, full_name, or patient_code."""
+    stmt = select(Patient).where(
+        Patient.clinic_id == clinic_id,
+        Patient.is_deleted.is_(False),
+    )
     term = query.strip()
     if term:
         pattern = f"%{term}%"
@@ -64,3 +75,41 @@ def search_patients(db: Session, *, query: str) -> list[Patient]:
         )
     stmt = stmt.order_by(Patient.created_at.desc()).limit(25)
     return list(db.scalars(stmt).all())
+
+
+def get_clinic_patient(db: Session, *, clinic_id: str, patient_id: str) -> Patient:
+    """Fetch an active patient scoped to clinic_id, or raise ResourceNotFoundError."""
+    from app.services.visit_service import ResourceNotFoundError
+
+    patient = db.scalar(
+        select(Patient).where(
+            Patient.id == patient_id,
+            Patient.clinic_id == clinic_id,
+            Patient.is_deleted.is_(False),
+        )
+    )
+    if patient is None:
+        raise ResourceNotFoundError("Patient not found")
+    return patient
+
+
+def anonymize_patient(db: Session, *, patient: Patient) -> None:
+    """Anonymize patient PII (R7 DPDP erasure) while preserving anonymized clinical/audit records."""
+    patient.full_name = "Deleted Patient"
+    patient.phone = "deleted"
+    patient.email = None
+    patient.date_of_birth = None
+    patient.is_deleted = True
+
+    record_audit(
+        db,
+        actor_type="patient",
+        actor_id=patient.id,
+        patient_id=patient.id,
+        action="patient.anonymized",
+        resource_type="patient",
+        resource_id=patient.id,
+        details={"clinic_id": patient.clinic_id},
+    )
+    db.commit()
+    logger.info("Anonymized patient_id=%s clinic_id=%s", patient.id, patient.clinic_id)

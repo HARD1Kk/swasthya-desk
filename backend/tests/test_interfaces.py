@@ -9,7 +9,7 @@ from app.interfaces import (
     SecretHasher,
     TokenCodec,
 )
-from app.models import Doctor
+from app.models import Clinic, Doctor
 from app.core.security import HmacTokenCodec, ScryptSecretHasher, TokenPayload
 
 
@@ -30,7 +30,12 @@ def test_security_implementations_satisfy_protocols():
 
 
 def test_dependencies_accept_swapped_token_codec(db_session):
+    clinic = Clinic(name="Hope Clinic")
+    db_session.add(clinic)
+    db_session.flush()
+
     doc = Doctor(
+        clinic_id=clinic.id,
         full_name="Dr. Anil Kumar",
         email="anil@clinic.in",
         phone="+919800000010",

@@ -15,10 +15,20 @@ def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
+class Clinic(Base):
+    __tablename__ = "clinics"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    address: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
 class Doctor(Base):
     __tablename__ = "doctors"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    clinic_id: Mapped[str] = mapped_column(ForeignKey("clinics.id"), index=True, nullable=False)
     full_name: Mapped[str] = mapped_column(String(200), nullable=False)
     email: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
     phone: Mapped[str] = mapped_column(String(30), nullable=False)
@@ -36,9 +46,11 @@ class Patient(Base):
     __tablename__ = "patients"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    clinic_id: Mapped[str] = mapped_column(ForeignKey("clinics.id"), index=True, nullable=False)
     patient_code: Mapped[str] = mapped_column(String(40), unique=True, index=True, nullable=False)
     full_name: Mapped[str] = mapped_column(String(200), nullable=False)
-    age: Mapped[int] = mapped_column(Integer, nullable=False)
+    age: Mapped[int | None] = mapped_column(Integer)
+    date_of_birth: Mapped[date | None] = mapped_column(Date)
     sex: Mapped[str] = mapped_column(String(20), nullable=False)
     phone: Mapped[str] = mapped_column(String(30), index=True, nullable=False)
     email: Mapped[str | None] = mapped_column(String(255))
@@ -50,11 +62,13 @@ class Visit(Base):
     __tablename__ = "visits"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    clinic_id: Mapped[str] = mapped_column(ForeignKey("clinics.id"), index=True, nullable=False)
     doctor_id: Mapped[str] = mapped_column(ForeignKey("doctors.id"), nullable=False)
-    patient_id: Mapped[str] = mapped_column(ForeignKey("patients.id"), nullable=False)
+    patient_id: Mapped[str] = mapped_column(ForeignKey("patients.id"), index=True, nullable=False)
     visit_date: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    status: Mapped[str] = mapped_column(String(20), default="arrived", nullable=False)
     chief_complaint: Mapped[str] = mapped_column(Text, nullable=False)
-    diagnosis: Mapped[str] = mapped_column(Text, nullable=False)
+    diagnosis: Mapped[str | None] = mapped_column(Text)
     clinical_notes: Mapped[str | None] = mapped_column(Text)
     follow_up_date: Mapped[date | None] = mapped_column(Date)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
@@ -62,19 +76,33 @@ class Visit(Base):
 
 class Prescription(Base):
     __tablename__ = "prescriptions"
+    __table_args__ = (
+        UniqueConstraint("visit_id", "version", name="uq_prescriptions_visit_version"),
+    )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
-    visit_id: Mapped[str] = mapped_column(ForeignKey("visits.id"), unique=True, nullable=False)
+    clinic_id: Mapped[str] = mapped_column(ForeignKey("clinics.id"), index=True, nullable=False)
+    visit_id: Mapped[str] = mapped_column(ForeignKey("visits.id"), index=True, nullable=False)
     doctor_id: Mapped[str] = mapped_column(ForeignKey("doctors.id"), nullable=False)
     patient_id: Mapped[str] = mapped_column(ForeignKey("patients.id"), nullable=False)
-    doctor_reg_number: Mapped[str] = mapped_column(String(100), nullable=False)
-    signature_url: Mapped[str] = mapped_column(Text, nullable=False)
+    version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), default="draft", nullable=False)
+    doctor_name: Mapped[str | None] = mapped_column(String(200))
+    doctor_qualifications: Mapped[str | None] = mapped_column(String(200))
+    doctor_reg_number: Mapped[str | None] = mapped_column(String(100))
+    clinic_address: Mapped[str | None] = mapped_column(Text)
+    signature_url: Mapped[str | None] = mapped_column(Text)
+    patient_name: Mapped[str | None] = mapped_column(String(200))
+    patient_age: Mapped[int | None] = mapped_column(Integer)
+    patient_sex: Mapped[str | None] = mapped_column(String(20))
     instructions: Mapped[str | None] = mapped_column(Text)
-    is_finalized: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
-    share_token: Mapped[str | None] = mapped_column(String(128), unique=True)
+    finalized_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
 
-    items: Mapped[list["PrescriptionItem"]] = relationship(back_populates="prescription", cascade="all, delete-orphan")
+    items: Mapped[list["PrescriptionItem"]] = relationship(
+        back_populates="prescription",
+        cascade="all, delete-orphan",
+    )
 
 
 class PrescriptionItem(Base):
@@ -91,6 +119,34 @@ class PrescriptionItem(Base):
     notes: Mapped[str | None] = mapped_column(Text)
 
     prescription: Mapped["Prescription"] = relationship(back_populates="items")
+
+
+class MedicineTemplate(Base):
+    __tablename__ = "medicine_templates"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    clinic_id: Mapped[str] = mapped_column(ForeignKey("clinics.id"), index=True, nullable=False)
+    doctor_id: Mapped[str] = mapped_column(ForeignKey("doctors.id"), index=True, nullable=False)
+    generic_name: Mapped[str] = mapped_column(String(200), nullable=False)
+    brand_name: Mapped[str | None] = mapped_column(String(200))
+    dosage: Mapped[str] = mapped_column(String(100), nullable=False)
+    frequency: Mapped[str] = mapped_column(String(100), nullable=False)
+    duration: Mapped[str] = mapped_column(String(100), nullable=False)
+    route: Mapped[str] = mapped_column(String(50), default="oral", nullable=False)
+    notes: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+class AccessLink(Base):
+    __tablename__ = "access_links"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    token_hash: Mapped[str] = mapped_column(String(128), unique=True, index=True, nullable=False)
+    patient_id: Mapped[str] = mapped_column(ForeignKey("patients.id"), index=True, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    failed_attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
 
 
 class SuggestedTest(Base):
@@ -168,6 +224,21 @@ class Consent(Base):
     granted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     withdrawn_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     recorded_by: Mapped[str] = mapped_column(String(20), nullable=False)
+
+
+class ConsentEvent(Base):
+    __tablename__ = "consent_events"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    clinic_id: Mapped[str] = mapped_column(ForeignKey("clinics.id"), index=True, nullable=False)
+    patient_id: Mapped[str] = mapped_column(ForeignKey("patients.id"), index=True, nullable=False)
+    purpose: Mapped[str] = mapped_column(String(50), nullable=False)
+    granted: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    consent_version: Mapped[str] = mapped_column(String(40), default="dpdp-v1", nullable=False)
+    channel: Mapped[str] = mapped_column(String(40), default="patient_portal", nullable=False)
+    recorded_by: Mapped[str] = mapped_column(String(20), nullable=False)
+    actor_id: Mapped[str | None] = mapped_column(String(36))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
 
 
 class AuditLog(Base):

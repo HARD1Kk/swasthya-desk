@@ -2,6 +2,7 @@ import logging
 
 import pytest
 
+from app.core.config import settings
 from app.core.security import HmacTokenCodec, TokenError, verify_secret
 from app.services.storage import LocalFileStorage
 
@@ -14,6 +15,7 @@ def test_register_doctor_normalizes_whitespace_email(client):
         "registration_number": "MCI-30001",
         "clinic_name": "Sen Clinic",
         "password": "password-123",
+        "invite_code": settings.pilot_invite_code,
     }
     assert client.post("/api/v1/doctors/register", json=base).status_code == 201
 
@@ -31,6 +33,7 @@ def test_register_doctor_rejects_whitespace_only_fields(client):
             "registration_number": "MCI-30002",
             "clinic_name": "Clinic",
             "password": "password-123",
+            "invite_code": settings.pilot_invite_code,
         },
     )
     assert res.status_code == 422
@@ -51,6 +54,7 @@ def test_upload_signature_rejects_oversized_file(client, tmp_path):
                 "registration_number": "MCI-30003",
                 "clinic_name": "Clinic",
                 "password": "password-123",
+                "invite_code": settings.pilot_invite_code,
             },
         )
         token = reg.json()["access_token"]
@@ -91,6 +95,7 @@ def test_patient_consent_endpoint_rejects_doctor_token(client):
             "registration_number": "MCI-30004",
             "clinic_name": "Clinic",
             "password": "password-123",
+            "invite_code": settings.pilot_invite_code,
         },
     )
     doc_token = reg.json()["access_token"]

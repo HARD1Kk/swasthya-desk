@@ -3,12 +3,17 @@ from fastapi import HTTPException
 from fastapi.security import HTTPAuthorizationCredentials
 
 from app.core.dependencies import get_current_doctor, get_current_patient
-from app.models import Doctor, Patient
+from app.models import Clinic, Doctor, Patient
 from app.core.security import create_access_token, hash_secret
 
 
 def test_get_current_doctor_accepts_doctor_and_rejects_patient(db_session):
+    clinic = Clinic(name="Care Clinic")
+    db_session.add(clinic)
+    db_session.flush()
+
     doc = Doctor(
+        clinic_id=clinic.id,
         full_name="Dr. Meera Nair",
         email="meera@clinic.in",
         phone="+919800000001",
@@ -35,7 +40,12 @@ def test_get_current_doctor_accepts_doctor_and_rejects_patient(db_session):
 
 
 def test_get_current_patient_rejects_deleted_patient(db_session):
+    clinic = Clinic(name="Care Clinic")
+    db_session.add(clinic)
+    db_session.flush()
+
     pat = Patient(
+        clinic_id=clinic.id,
         patient_code="PAT-002",
         full_name="Ravi Verma",
         age=42,

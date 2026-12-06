@@ -1,3 +1,4 @@
+from app.core.config import settings
 from app.models import AuditLog
 
 
@@ -10,6 +11,7 @@ def test_doctor_register_returns_token_profile_and_audit(client, db_session):
         "clinic_name": "Care Clinic",
         "specialty": "General Medicine",
         "password": "strong-password-123",
+        "invite_code": settings.pilot_invite_code,
     }
     res = client.post("/api/v1/doctors/register", json=payload)
     assert res.status_code == 201
@@ -33,6 +35,7 @@ def test_doctor_register_duplicate_email_returns_409(client):
         "registration_number": "MCI-12346",
         "clinic_name": "Care Clinic",
         "password": "strong-password-123",
+        "invite_code": settings.pilot_invite_code,
     }
     assert client.post("/api/v1/doctors/register", json=payload).status_code == 201
     assert client.post("/api/v1/doctors/register", json=payload).status_code == 409
@@ -48,6 +51,7 @@ def test_doctor_login_valid_and_invalid_credentials(client, db_session):
             "registration_number": "MCI-54321",
             "clinic_name": "Patel Clinic",
             "password": "correct-password",
+            "invite_code": settings.pilot_invite_code,
         },
     )
 
@@ -82,6 +86,7 @@ def test_doctor_me_requires_valid_doctor_token(client):
             "registration_number": "MCI-77777",
             "clinic_name": "Rao Clinic",
             "password": "pass-1234",
+            "invite_code": settings.pilot_invite_code,
         },
     )
     token = reg.json()["access_token"]

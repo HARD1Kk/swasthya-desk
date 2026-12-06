@@ -1,11 +1,17 @@
 import pytest
 from sqlalchemy.exc import IntegrityError
 
-from app.models import Consent, Patient
+from app.core.config import settings
+from app.models import Clinic, Consent, Patient
 
 
 def test_consent_unique_per_patient_and_purpose(db_session):
+    clinic = Clinic(name="Test Clinic")
+    db_session.add(clinic)
+    db_session.flush()
+
     patient = Patient(
+        clinic_id=clinic.id,
         patient_code="PAT-001",
         full_name="Asha Sharma",
         age=34,
@@ -36,7 +42,12 @@ def test_consent_unique_per_patient_and_purpose(db_session):
 
 
 def test_multiple_family_members_can_share_phone_number(db_session):
+    clinic = Clinic(name="Family Clinic")
+    db_session.add(clinic)
+    db_session.flush()
+
     parent = Patient(
+        clinic_id=clinic.id,
         patient_code="PAT-FAM-1",
         full_name="Sunita Devi",
         age=58,
@@ -44,6 +55,7 @@ def test_multiple_family_members_can_share_phone_number(db_session):
         phone="+919800000099",
     )
     child = Patient(
+        clinic_id=clinic.id,
         patient_code="PAT-FAM-2",
         full_name="Rohan Kumar",
         age=10,
@@ -68,6 +80,7 @@ def test_doctor_register_stores_qualifications_and_clinic_address(client):
             "qualifications": "MBBS, MD (Medicine)",
             "clinic_address": "12 MG Road, Pune",
             "password": "password-123",
+            "invite_code": settings.pilot_invite_code,
         },
     )
     assert res.status_code == 201

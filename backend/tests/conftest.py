@@ -5,8 +5,14 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.core.config import settings
 from app.core.database import Base, get_db
 from app.main import app
+
+
+@pytest.fixture(autouse=True)
+def _set_test_invite_code(monkeypatch):
+    monkeypatch.setattr(settings, "pilot_invite_code", "TEST-PILOT-CODE")
 
 
 @pytest.fixture()

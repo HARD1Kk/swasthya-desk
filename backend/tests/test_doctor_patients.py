@@ -1,3 +1,4 @@
+from app.core.config import settings
 from app.models import AuditLog
 
 
@@ -11,6 +12,7 @@ def _register_and_get_doctor_headers(client, email="doc.pat@clinic.in") -> dict[
             "registration_number": "MCI-60001",
             "clinic_name": "Verma Clinic",
             "password": "password-123",
+            "invite_code": settings.pilot_invite_code,
         },
     )
     token = res.json()["access_token"]

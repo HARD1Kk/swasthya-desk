@@ -1,14 +1,20 @@
+import hmac
 import logging
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.audit import record_audit
+from app.core.config import settings
 from app.interfaces import FileStorage, SecretHasher, TokenCodec
-from app.models import Doctor
+from app.models import Clinic, Doctor
 from app.schemas import DoctorRegisterRequest
 
 logger = logging.getLogger(__name__)
+
+
+class InvalidInviteCodeError(PermissionError):
+    """Raised when doctor registration invite code is missing or invalid."""
 
 _ALLOWED_SIGNATURE_TYPES: dict[str, str] = {
     "image/png": ".png",
@@ -38,13 +44,24 @@ def register_doctor(
     codec: TokenCodec,
 ) -> tuple[Doctor, str]:
     """Create a new doctor account, record R7 audit event, and issue a token."""
+    if not settings.pilot_invite_code or not hmac.compare_digest(
+        payload.invite_code, settings.pilot_invite_code
+    ):
+        logger.warning("Rejected doctor registration with invalid invite code")
+        raise InvalidInviteCodeError("Invalid pilot invite code")
+
     normalized_email = payload.email.strip().lower()
     existing = db.scalar(select(Doctor).where(Doctor.email == normalized_email))
     if existing is not None:
         logger.warning("Duplicate doctor registration attempt for email=%s", normalized_email)
         raise DuplicateEmailError("A doctor with this email already exists")
 
+    clinic = Clinic(name=payload.clinic_name, address=payload.clinic_address)
+    db.add(clinic)
+    db.flush()
+
     doctor = Doctor(
+        clinic_id=clinic.id,
         full_name=payload.full_name,
         email=normalized_email,
         phone=payload.phone,

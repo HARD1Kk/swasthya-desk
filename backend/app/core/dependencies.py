@@ -5,9 +5,10 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.interfaces import FileStorage, SecretHasher, TokenCodec, TokenPayload
+from app.interfaces import FileStorage, MedicineCatalog, SecretHasher, TokenCodec, TokenPayload
 from app.core.security import HmacTokenCodec, ScryptSecretHasher, TokenError
 from app.models import Doctor, Patient
+from app.services.catalog_service import SeedCatalog
 from app.services.storage import LocalFileStorage
 
 _bearer = HTTPBearer(auto_error=True)
@@ -23,6 +24,10 @@ def get_secret_hasher() -> SecretHasher:
 
 def get_file_storage() -> FileStorage:
     return LocalFileStorage(base_dir="uploads")
+
+
+def get_medicine_catalog() -> MedicineCatalog:
+    return SeedCatalog()
 
 
 def _decode_role_token(
@@ -56,6 +61,13 @@ def get_current_doctor(
     if doctor is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Doctor not found")
     return doctor
+
+
+def get_current_clinic_id(
+    doctor: Annotated[Doctor, Depends(get_current_doctor)],
+) -> str:
+    """Single shared dependency for clinic-scoping queries across patients, visits, and prescriptions."""
+    return doctor.clinic_id
 
 
 def get_current_patient(

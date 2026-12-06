@@ -21,6 +21,7 @@ from app.schemas import (
 from app.services.doctor_service import (
     DuplicateEmailError,
     InvalidCredentialsError,
+    InvalidInviteCodeError,
     InvalidSignatureFileError,
     authenticate_doctor,
     register_doctor,
@@ -39,6 +40,8 @@ def register(
 ) -> DoctorAuthResponse:
     try:
         doctor, token = register_doctor(db, payload=payload, hasher=hasher, codec=codec)
+    except InvalidInviteCodeError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
     except DuplicateEmailError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
 

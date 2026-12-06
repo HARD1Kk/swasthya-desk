@@ -6,6 +6,7 @@ class Settings(BaseSettings):
     app_env: str = "development"
     log_level: str = "INFO"
     secret_key: str = "dev-secret-change-me"
+    pilot_invite_code: str = ""
     database_url: str = "sqlite:///./medical_ai_agent.db"
     llm_provider: str = "gemini"
     llm_api_key: str = ""

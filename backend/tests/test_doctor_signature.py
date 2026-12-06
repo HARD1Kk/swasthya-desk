@@ -1,3 +1,4 @@
+from app.core.config import settings
 from app.interfaces import FileStorage
 from app.main import app
 from app.models import AuditLog
@@ -28,6 +29,7 @@ def test_upload_doctor_signature_updates_profile_and_audits(client, db_session, 
                 "registration_number": "MCI-88888",
                 "clinic_name": "Iyer Clinic",
                 "password": "password-123",
+                "invite_code": settings.pilot_invite_code,
             },
         )
         token = reg.json()["access_token"]
@@ -62,6 +64,7 @@ def test_upload_doctor_signature_rejects_non_image(client, tmp_path):
                 "registration_number": "MCI-88889",
                 "clinic_name": "Joshi Clinic",
                 "password": "password-123",
+                "invite_code": settings.pilot_invite_code,
             },
         )
         token = reg.json()["access_token"]
